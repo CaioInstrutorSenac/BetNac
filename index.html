@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DiceBet Simulator</title>
+  <meta name="description" content="Simulador educacional de cassino com dado manipulado." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #0a0a1a;
+      --bg-surface: rgba(20, 15, 50, 0.65);
+      --glass-border: rgba(120, 100, 255, 0.25);
+      --glass-blur: 18px;
+      --cyan: #00e5ff;
+      --cyan-glow: 0 0 14px rgba(0, 229, 255, 0.55);
+      --green: #39ff14;
+      --green-glow: 0 0 18px rgba(57, 255, 20, 0.6);
+      --red: #ff1744;
+      --red-glow: 0 0 18px rgba(255, 23, 68, 0.6);
+      --orange: #ff9100;
+      --orange-bright: #ffab40;
+      --orange-glow: 0 0 16px rgba(255, 145, 0, 0.55);
+      --gold: #ffd740;
+      --text-primary: #eef0ff;
+      --text-muted: rgba(200, 200, 240, 0.6);
+      --radius: 18px;
+      --font: 'Outfit', system-ui, sans-serif;
+      --transition: 0.25s cubic-bezier(.4,0,.2,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ══════ AMBIENT BACKGROUND ══════ */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.35;
+      z-index: 0;
+      pointer-events: none;
+    }
+    body::before {
+      width: 420px; height: 420px;
+      background: radial-gradient(circle, #6a00ff, transparent 70%);
+      top: -80px; left: -100px;
+    }
+    body::after {
+      width: 380px; height: 380px;
+      background: radial-gradient(circle, #ff6d00, transparent 70%);
+      bottom: -60px; right: -80px;
+    }
+
+    /* ══════ FLOATING PARTICLES ══════ */
+    .particles {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .particle {
+      position: absolute;
+      border-radius: 50%;
+      opacity: 0;
+      animation: floatUp linear infinite;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(100vh) scale(0); opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 0.6; }
+      100% { transform: translateY(-10vh) scale(1); opacity: 0; }
+    }
+
+    /* ══════ APP ══════ */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 600px;
+      padding: 16px 18px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .glass {
+      background: var(--bg-surface);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+
+    /* ══════ HEADER ══════ */
+    .header {
+      text-align: center;
+      padding: 14px 22px;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      overflow: hidden;
+    }
+    .header::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(106,0,255,0.1), rgba(255,109,0,0.08));
+      pointer-events: none;
+    }
+    .header h1 {
+      font-size: 1.9rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, var(--orange), #ff6d00, var(--gold), var(--orange-bright));
+      background-size: 200% 200%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: shimmer 4s ease-in-out infinite;
+    }
+    .header .subtitle {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+    }
+    @keyframes shimmer {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    /* ══════ 3D DICE ══════ */
+    .dice-area {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 28px 22px 18px;
+      min-height: 200px;
+    }
+    .dice-scene {
+      width: 110px;
+      height: 110px;
+      perspective: 600px;
+      margin: 0 auto;
+    }
+    .dice-cube {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.6s cubic-bezier(.4,0,.2,1);
+      transform: rotateX(-20deg) rotateY(20deg);
+    }
+    .dice-cube.rolling {
+      animation: diceRoll3D 0.18s linear infinite;
+    }
+    @keyframes diceRoll3D {
+      0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+      25%  { transform: rotateX(90deg) rotateY(45deg) rotateZ(90deg); }
+      50%  { transform: rotateX(180deg) rotateY(180deg) rotateZ(45deg); }
+      75%  { transform: rotateX(270deg) rotateY(90deg) rotateZ(180deg); }
+      100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg); }
+    }
+    .dice-face {
+      position: absolute;
+      width: 110px;
+      height: 110px;
+      border-radius: 16px;
+      display: grid;
+      padding: 14px;
+      background: linear-gradient(145deg, #1e1740, #150f30);
+      border: 2px solid rgba(180, 150, 255, 0.3);
+      box-shadow: inset 0 0 20px rgba(100, 80, 200, 0.15);
+    }
+    .dice-face.front  { transform: rotateY(0deg)   translateZ(55px); }
+    .dice-face.back   { transform: rotateY(180deg)  translateZ(55px); }
+    .dice-face.right  { transform: rotateY(90deg)   translateZ(55px); }
+    .dice-face.left   { transform: rotateY(-90deg)  translateZ(55px); }
+    .dice-face.top    { transform: rotateX(90deg)   translateZ(55px); }
+    .dice-face.bottom { transform: rotateX(-90deg)  translateZ(55px); }
+
+    /* Dot layouts */
+    .dice-face .dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff, #c0b8ff);
+      box-shadow: 0 0 8px rgba(200, 180, 255, 0.6), inset 0 1px 2px rgba(255,255,255,0.4);
+    }
+
+    /* Face 1 */
+    .face-1 { place-items: center; place-content: center; }
+    /* Face 2 */
+    .face-2 { grid-template: 1fr 1fr / 1fr; align-items: center; justify-items: center; }
+    .face-2 .dot:first-child { justify-self: end; align-self: start; }
+    .face-2 .dot:last-child { justify-self: start; align-self: end; }
+    /* Face 3 */
+    .face-3 { grid-template: 1fr 1fr 1fr / 1fr; align-items: center; justify-items: center; }
+    .face-3 .dot:nth-child(1) { justify-self: end; align-self: start; }
+    .face-3 .dot:nth-child(3) { justify-self: start; align-self: end; }
+    /* Face 4 */
+    .face-4 { grid-template: 1fr 1fr / 1fr 1fr; place-items: center; }
+    /* Face 5 */
+    .face-5 { grid-template: 1fr 1fr 1fr / 1fr 1fr 1fr; place-items: center; }
+    .face-5 .dot:nth-child(1) { grid-area: 1/1; }
+    .face-5 .dot:nth-child(2) { grid-area: 1/3; }
+    .face-5 .dot:nth-child(3) { grid-area: 2/2; }
+    .face-5 .dot:nth-child(4) { grid-area: 3/1; }
+    .face-5 .dot:nth-child(5) { grid-area: 3/3; }
+    /* Face 6 */
+    .face-6 { grid-template: 1fr 1fr 1fr / 1fr 1fr; place-items: center; }
+
+    /* Rotation states for showing each face */
+    .dice-cube.show-1 { transform: rotateY(0deg)   rotateX(0deg); }
+    .dice-cube.show-2 { transform: rotateY(0deg)   rotateX(-90deg); }
+    .dice-cube.show-3 { transform: rotateY(-90deg)  rotateX(0deg); }
+    .dice-cube.show-4 { transform: rotateY(90deg)   rotateX(0deg); }
+    .dice-cube.show-5 { transform: rotateY(0deg)   rotateX(90deg); }
+    .dice-cube.show-6 { transform: rotateY(180deg)  rotateX(0deg); }
+
+    .result-text {
+      font-size: 1.5rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.4s, transform 0.4s;
+      margin-top: 4px;
+    }
+    .result-text.visible { opacity: 1; transform: translateY(0); }
+    .result-text.win {
+      color: var(--green);
+      text-shadow: 0 0 20px rgba(57,255,20,0.6);
+      animation: winPulse 0.6s ease-in-out 3;
+    }
+    .result-text.lose {
+      color: var(--red);
+      text-shadow: 0 0 20px rgba(255,23,68,0.5);
+    }
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.14); }
+    }
+    .result-sub {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .result-sub.win { color: rgba(57,255,20,0.7); }
+    .result-sub.lose { color: rgba(255,23,68,0.6); }
+
+    /* ══════ SCOREBOARD ══════ */
+    .scoreboard { text-align: center; padding: 16px 22px; }
+    .scoreboard-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .scoreboard-value {
+      font-size: 2.8rem;
+      font-weight: 900;
+      color: var(--gold);
+      text-shadow: 0 0 20px rgba(255,215,64,0.4);
+      transition: var(--transition);
+    }
+    .scoreboard-value.pop { animation: pop 0.35s ease; }
+    @keyframes pop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    /* ══════ BET SECTION ══════ */
+    .bet-section { display: flex; flex-direction: column; gap: 12px; }
+    .section-title {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      text-align: center;
+    }
+    .bet-controls { display: flex; align-items: center; gap: 12px; }
+    .bet-btn {
+      width: 54px; height: 54px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255,145,0,0.35);
+      background: rgba(255,145,0,0.1);
+      color: var(--orange);
+      font-size: 1.5rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: var(--transition);
+      flex-shrink: 0;
+      font-family: var(--font);
+    }
+    .bet-btn:hover, .bet-btn:active {
+      background: rgba(255,145,0,0.22);
+      box-shadow: var(--orange-glow);
+      border-color: var(--orange);
+      transform: scale(1.06);
+    }
+    .bet-input-wrapper { flex: 1; position: relative; }
+    .bet-input {
+      width: 100%;
+      height: 54px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255,145,0,0.3);
+      background: rgba(255,145,0,0.06);
+      color: var(--text-primary);
+      font-size: 1.5rem;
+      font-weight: 700;
+      text-align: center;
+      font-family: var(--font);
+      outline: none;
+      transition: var(--transition);
+    }
+    .bet-input:focus {
+      border-color: var(--orange);
+      box-shadow: var(--orange-glow);
+    }
+    .bet-presets { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .preset-chip {
+      padding: 9px 18px;
+      border-radius: 30px;
+      border: 1.5px solid rgba(255,145,0,0.25);
+      background: rgba(255,145,0,0.06);
+      color: var(--orange-bright);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: var(--transition);
+      font-family: var(--font);
+    }
+    .preset-chip:hover, .preset-chip:active {
+      background: rgba(255,145,0,0.18);
+      color: #fff;
+      border-color: var(--orange);
+      box-shadow: var(--orange-glow);
+      transform: scale(1.06);
+    }
+
+    /* ══════ NUMBER GRID ══════ */
+    .number-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .num-btn {
+      height: 72px;
+      border-radius: 16px;
+      border: 1.5px solid var(--glass-border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-primary);
+      font-size: 1.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: var(--transition);
+      position: relative;
+      overflow: hidden;
+      font-family: var(--font);
+    }
+    .num-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(255,145,0,0.18), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .num-btn:hover::before { opacity: 1; }
+    .num-btn.selected {
+      border-color: var(--orange);
+      background: rgba(255,145,0,0.14);
+      box-shadow: var(--orange-glow), inset 0 0 30px rgba(255,145,0,0.08);
+      color: var(--orange-bright);
+      transform: scale(1.05);
+    }
+    .num-btn.selected::before { opacity: 1; }
+
+    /* ══════ ROLL BUTTON ══════ */
+    .roll-btn {
+      width: 100%;
+      height: 74px;
+      border-radius: 18px;
+      border: 2.5px solid var(--orange);
+      background: linear-gradient(135deg, rgba(255,145,0,0.2), rgba(255,109,0,0.08));
+      color: #fff;
+      font-size: 1.4rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: var(--transition);
+      position: relative;
+      overflow: hidden;
+      font-family: var(--font);
+      text-shadow: 0 0 12px rgba(255,145,0,0.5);
+    }
+    .roll-btn:hover {
+      box-shadow: 0 0 30px rgba(255,145,0,0.4), 0 0 60px rgba(255,145,0,0.15);
+      background: linear-gradient(135deg, rgba(255,145,0,0.35), rgba(255,109,0,0.15));
+      transform: translateY(-2px);
+    }
+    .roll-btn:active { transform: scale(0.97); }
+    .roll-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    .roll-btn:not(:disabled) {
+      animation: btnPulse 2.5s ease-in-out infinite;
+    }
+    @keyframes btnPulse {
+      0%, 100% { box-shadow: 0 0 10px rgba(255,145,0,0.3); }
+      50% { box-shadow: 0 0 30px rgba(255,145,0,0.55), 0 0 70px rgba(255,145,0,0.15); }
+    }
+    /* sweeping shine */
+    .roll-btn::after {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -60%;
+      width: 40%;
+      height: 200%;
+      background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.12) 50%, transparent 60%);
+      animation: sweepShine 3s ease-in-out infinite;
+    }
+    @keyframes sweepShine {
+      0%, 100% { left: -60%; }
+      50% { left: 120%; }
+    }
+
+    /* ══════ HISTORY ══════ */
+    .history { padding: 16px 22px; }
+    .history-title {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 180px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(120,100,255,0.3) transparent;
+    }
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.82rem;
+      animation: slideIn 0.3s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-12px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .history-item .hi-left { display: flex; align-items: center; gap: 8px; }
+    .history-item .hi-emoji { font-size: 1.1rem; }
+    .history-item .hi-detail { color: var(--text-muted); }
+    .history-item .hi-result { font-weight: 700; font-size: 0.85rem; }
+    .history-item .hi-result.win { color: var(--green); }
+    .history-item .hi-result.lose { color: var(--red); }
+    .history-empty {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      padding: 12px 0;
+      font-style: italic;
+    }
+
+    /* ══════ WINNER NOTIFICATIONS (top-right) ══════ */
+    .winner-feed {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      width: 260px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 300;
+      pointer-events: none;
+    }
+    .winner-notif {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(10, 8, 30, 0.85);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(57,255,20,0.25);
+      animation: notifIn 0.5s ease forwards, notifOut 0.5s ease 4s forwards;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+    }
+    @keyframes notifIn {
+      from { opacity: 0; transform: translateX(80px) scale(0.9); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes notifOut {
+      from { opacity: 1; transform: translateX(0); }
+      to { opacity: 0; transform: translateX(80px) scale(0.85); }
+    }
+    .winner-notif .wn-avatar {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(255,145,0,0.3), rgba(57,255,20,0.2));
+      border: 1px solid rgba(57,255,20,0.3);
+    }
+    .winner-notif .wn-info { display: flex; flex-direction: column; gap: 1px; }
+    .winner-notif .wn-name { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
+    .winner-notif .wn-amount {
+      font-size: 0.85rem;
+      font-weight: 900;
+      color: var(--green);
+      text-shadow: 0 0 8px rgba(57,255,20,0.4);
+    }
+
+    /* ══════ TOAST ══════ */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: rgba(20,15,50,0.92);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,145,0,0.4);
+      border-radius: 14px;
+      padding: 12px 24px;
+      font-size: 0.85rem;
+      color: var(--orange-bright);
+      z-index: 999;
+      pointer-events: none;
+      opacity: 0;
+      transition: transform 0.4s cubic-bezier(.4,0,.2,1), opacity 0.4s;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    /* ══════ CONFETTI ══════ */
+    .confetti-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+      overflow: hidden;
+    }
+    .confetti {
+      position: absolute;
+      border-radius: 3px;
+      top: -20px;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      0% { transform: translateY(0) rotateZ(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotateZ(720deg); opacity: 0; }
+    }
+
+    /* ══════ BANKRUPT ══════ */
+    .bankrupt-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5,0,20,0.9);
+      backdrop-filter: blur(12px);
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .bankrupt-overlay.show { display: flex; }
+    .bankrupt-overlay h2 {
+      font-size: 2.2rem;
+      font-weight: 900;
+      color: var(--red);
+      text-shadow: 0 0 30px rgba(255,23,68,0.5);
+      text-align: center;
+    }
+    .bankrupt-overlay p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      text-align: center;
+      max-width: 340px;
+      line-height: 1.7;
+    }
+
+    /* ══════ RESPONSIVE ══════ */
+    @media (min-width: 768px) {
+      html { font-size: 18px; }
+      .app { padding: 24px 32px 40px; gap: 20px; }
+      .header h1 { font-size: 2.3rem; }
+      .scoreboard-value { font-size: 3.2rem; }
+      .num-btn { height: 84px; font-size: 2rem; }
+      .roll-btn { height: 82px; font-size: 1.55rem; }
+      .dice-scene { width: 130px; height: 130px; }
+      .dice-face { width: 130px; height: 130px; }
+      .dice-face.front  { transform: rotateY(0deg)   translateZ(65px); }
+      .dice-face.back   { transform: rotateY(180deg)  translateZ(65px); }
+      .dice-face.right  { transform: rotateY(90deg)   translateZ(65px); }
+      .dice-face.left   { transform: rotateY(-90deg)  translateZ(65px); }
+      .dice-face.top    { transform: rotateX(90deg)   translateZ(65px); }
+      .dice-face.bottom { transform: rotateX(-90deg)  translateZ(65px); }
+      .dice-face .dot { width: 22px; height: 22px; }
+    }
+
+    @media (max-width: 380px) {
+      .app { padding: 10px 10px 24px; gap: 12px; }
+      .header h1 { font-size: 1.4rem; }
+      .scoreboard-value { font-size: 2.2rem; }
+      .num-btn { height: 60px; font-size: 1.4rem; }
+      .dice-scene { width: 90px; height: 90px; }
+      .dice-face { width: 90px; height: 90px; }
+      .dice-face.front  { transform: rotateY(0deg)   translateZ(45px); }
+      .dice-face.back   { transform: rotateY(180deg)  translateZ(45px); }
+      .dice-face.right  { transform: rotateY(90deg)   translateZ(45px); }
+      .dice-face.left   { transform: rotateY(-90deg)  translateZ(45px); }
+      .dice-face.top    { transform: rotateX(90deg)   translateZ(45px); }
+      .dice-face.bottom { transform: rotateX(-90deg)  translateZ(45px); }
+      .dice-face .dot { width: 14px; height: 14px; }
+      .winner-feed { width: 210px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating particles -->
+  <div class="particles" id="particles"></div>
+
+  <!-- Winner notifications feed -->
+  <div class="winner-feed" id="winnerFeed"></div>
+
+  <div class="app">
+
+    <!-- HEADER -->
+    <header class="glass header" id="header">
+      <h1>🎲 DiceBet Simulator</h1>
+      <p class="subtitle">Teste sua Sorte</p>
+    </header>
+
+    <!-- 3D DICE (now at the top!) -->
+    <section class="glass dice-area" id="diceArea">
+      <div class="dice-scene">
+        <div class="dice-cube show-1" id="diceCube">
+          <!-- Face 1 — front -->
+          <div class="dice-face front face-1"><div class="dot"></div></div>
+          <!-- Face 6 — back -->
+          <div class="dice-face back face-6"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <!-- Face 4 — right -->
+          <div class="dice-face right face-4"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <!-- Face 3 — left -->
+          <div class="dice-face left face-3"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <!-- Face 5 — top -->
+          <div class="dice-face top face-5"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <!-- Face 2 — bottom -->
+          <div class="dice-face bottom face-2"><div class="dot"></div><div class="dot"></div></div>
+        </div>
+      </div>
+      <p class="result-text" id="resultText"></p>
+      <p class="result-sub" id="resultSub"></p>
+    </section>
+
+    <!-- SCOREBOARD -->
+    <section class="glass scoreboard">
+      <p class="scoreboard-label">Saldo</p>
+      <p class="scoreboard-value" id="balance">1.000</p>
+    </section>
+
+    <!-- BET INPUT -->
+    <section class="glass bet-section">
+      <p class="section-title">Valor da Aposta</p>
+      <div class="bet-controls">
+        <button class="bet-btn" id="betMinus" aria-label="Diminuir aposta">−</button>
+        <div class="bet-input-wrapper">
+          <input type="number" class="bet-input" id="betInput" value="50" min="10" max="1000" step="10" />
+        </div>
+        <button class="bet-btn" id="betPlus" aria-label="Aumentar aposta">+</button>
+      </div>
+      <div class="bet-presets">
+        <button class="preset-chip" data-val="10">10</button>
+        <button class="preset-chip" data-val="50">50</button>
+        <button class="preset-chip" data-val="100">100</button>
+        <button class="preset-chip" data-val="250">250</button>
+        <button class="preset-chip" data-val="500">500</button>
+      </div>
+    </section>
+
+    <!-- NUMBER SELECTION -->
+    <section class="glass">
+      <p class="section-title" style="margin-bottom:14px;">Escolha seu Número</p>
+      <div class="number-grid" id="numberGrid">
+        <button class="num-btn" data-num="1">1</button>
+        <button class="num-btn" data-num="2">2</button>
+        <button class="num-btn" data-num="3">3</button>
+        <button class="num-btn" data-num="4">4</button>
+        <button class="num-btn" data-num="5">5</button>
+        <button class="num-btn" data-num="6">6</button>
+      </div>
+    </section>
+
+    <!-- ROLL BUTTON -->
+    <button class="roll-btn" id="rollBtn">🎲  Jogar o Dado</button>
+
+    <!-- HISTORY -->
+    <section class="glass history" id="historySection">
+      <p class="history-title">Apostas Recentes</p>
+      <div class="history-list" id="historyList">
+        <p class="history-empty" id="historyEmpty">Nenhuma aposta ainda — jogue o dado!</p>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+  <!-- Confetti -->
+  <div class="confetti-container" id="confettiContainer"></div>
+  <!-- Bankrupt -->
+  <div class="bankrupt-overlay" id="bankruptOverlay">
+    <h2>💸 Você Quebrou!</h2>
+    <p>Seu saldo chegou a zero. Em um cassino de verdade, é aqui que eles te oferecem um "empréstimo especial." Pense nisso.</p>
+  </div>
+
+  <script>
+    /* ═══════════════════════════════════════════
+       STATE
+       ═══════════════════════════════════════════ */
+    let plays = 0;
+    let balance = 1000;
+    let selectedNumber = null;
+    let isRolling = false;
+    let historyData = [];
+
+    /* ═══════════════════════════════════════════
+       DOM
+       ═══════════════════════════════════════════ */
+    const $ = id => document.getElementById(id);
+    const $balance    = $('balance');
+    const $betInput   = $('betInput');
+    const $rollBtn    = $('rollBtn');
+    const $diceCube   = $('diceCube');
+    const $resultText = $('resultText');
+    const $resultSub  = $('resultSub');
+    const $historyList= $('historyList');
+    const $header     = $('header');
+    const $toast      = $('toast');
+    const $confetti   = $('confettiContainer');
+    const $bankrupt   = $('bankruptOverlay');
+    const $winnerFeed = $('winnerFeed');
+    const $numBtns    = document.querySelectorAll('.num-btn');
+
+    /* ═══════════════════════════════════════════
+       HELPERS
+       ═══════════════════════════════════════════ */
+    function fmt(n) { return n.toLocaleString('pt-BR'); }
+
+    function updateBalanceDisplay() {
+      $balance.textContent = fmt(balance);
+      $balance.classList.remove('pop');
+      void $balance.offsetWidth;
+      $balance.classList.add('pop');
+    }
+
+    /* ═══════════════════════════════════════════
+       FLOATING PARTICLES
+       ═══════════════════════════════════════════ */
+    (function initParticles() {
+      const container = $('particles');
+      const colors = ['rgba(255,145,0,0.25)', 'rgba(57,255,20,0.2)', 'rgba(0,229,255,0.2)', 'rgba(180,136,255,0.2)'];
+      for (let i = 0; i < 30; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const size = 3 + Math.random() * 5;
+        p.style.cssText = `
+          width:${size}px; height:${size}px;
+          left:${Math.random()*100}%;
+          background:${colors[Math.floor(Math.random()*colors.length)]};
+          animation-duration:${8+Math.random()*14}s;
+          animation-delay:${Math.random()*10}s;
+        `;
+        container.appendChild(p);
+      }
+    })();
+
+    /* ═══════════════════════════════════════════
+       FAKE WINNER NOTIFICATIONS
+       ═══════════════════════════════════════════ */
+    const FAKE_NAMES = [
+      'Lucas S.', 'Ana P.', 'Gabriel M.', 'Mariana R.', 'Pedro H.',
+      'Juliana F.', 'Rafael C.', 'Beatriz L.', 'Thiago A.', 'Camila D.',
+      'Bruno V.', 'Larissa T.', 'Diego N.', 'Fernanda O.', 'Mateus K.',
+      'Isabela G.', 'Rodrigo B.', 'Amanda W.', 'Vinícius J.', 'Carolina E.'
+    ];
+    const EMOJIS = ['🤑','🎉','💰','🔥','⭐','🏆','💎','🥳','🍀','✨'];
+
+    function fakeWinAmount() {
+      const tiers = [
+        { w: 50, min: 100, max: 500 },
+        { w: 30, min: 500, max: 2000 },
+        { w: 15, min: 2000, max: 10000 },
+        { w: 5,  min: 10000, max: 50000 }
+      ];
+      let r = Math.random() * 100, cum = 0;
+      for (const t of tiers) {
+        cum += t.w;
+        if (r <= cum) return Math.round((t.min + Math.random() * (t.max - t.min)) / 10) * 10;
+      }
+      return 300;
+    }
+
+    function showWinnerNotif() {
+      const name = FAKE_NAMES[Math.floor(Math.random() * FAKE_NAMES.length)];
+      const amount = fakeWinAmount();
+      const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+
+      const el = document.createElement('div');
+      el.className = 'winner-notif';
+      el.innerHTML = `
+        <div class="wn-avatar">${emoji}</div>
+        <div class="wn-info">
+          <span class="wn-name">${name}</span>
+          <span class="wn-amount">Ganhou ${fmt(amount)} pts!</span>
+        </div>
+      `;
+      $winnerFeed.appendChild(el);
+
+      // Remove after animation finishes
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 5000);
+
+      // Keep max 4 visible
+      while ($winnerFeed.children.length > 4) {
+        $winnerFeed.firstElementChild.remove();
+      }
+    }
+
+    // Start winner notifications on random interval
+    function scheduleNextNotif() {
+      const delay = 3000 + Math.random() * 6000; // 3–9 seconds
+      setTimeout(() => {
+        showWinnerNotif();
+        scheduleNextNotif();
+      }, delay);
+    }
+    // Fire first one quickly, then schedule recurring
+    setTimeout(showWinnerNotif, 2000);
+    scheduleNextNotif();
+
+    /* ═══════════════════════════════════════════
+       BET CONTROLS
+       ═══════════════════════════════════════════ */
+    $('betMinus').addEventListener('click', () => {
+      let v = parseInt($betInput.value) || 50;
+      $betInput.value = Math.max(10, v - 10);
+    });
+    $('betPlus').addEventListener('click', () => {
+      let v = parseInt($betInput.value) || 50;
+      $betInput.value = Math.min(balance, v + 10);
+    });
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        $betInput.value = Math.min(balance, parseInt(chip.dataset.val));
+      });
+    });
+
+    /* ═══════════════════════════════════════════
+       NUMBER SELECTION
+       ═══════════════════════════════════════════ */
+    $numBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        $numBtns.forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedNumber = parseInt(btn.dataset.num);
+      });
+    });
+
+    /* ═══════════════════════════════════════════
+       RIGGED LOGIC
+       ═══════════════════════════════════════════ */
+    function riggedRoll(chosen) {
+      if (plays === 0) return chosen; // THE HOOK
+      let result;
+      do { result = Math.floor(Math.random() * 6) + 1; } while (result === chosen);
+      return result; // THE DRAIN
+    }
+
+    /* ═══════════════════════════════════════════
+       SHOW DICE FACE
+       ═══════════════════════════════════════════ */
+    function showDiceFace(n) {
+      $diceCube.classList.remove('show-1','show-2','show-3','show-4','show-5','show-6','rolling');
+      void $diceCube.offsetWidth;
+      $diceCube.classList.add('show-' + n);
+    }
+
+    /* ═══════════════════════════════════════════
+       ROLL
+       ═══════════════════════════════════════════ */
+    $rollBtn.addEventListener('click', () => {
+      if (isRolling) return;
+
+      if (selectedNumber === null) { showToast('Escolha um número primeiro!'); return; }
+      const bet = parseInt($betInput.value) || 0;
+      if (bet < 10) { showToast('A aposta mínima é 10 pontos.'); return; }
+      if (bet > balance) { showToast('Saldo insuficiente!'); return; }
+
+      isRolling = true;
+      $rollBtn.disabled = true;
+
+      // Clear
+      $resultText.classList.remove('visible', 'win', 'lose');
+      $resultSub.classList.remove('win', 'lose');
+      $resultSub.textContent = '';
+
+      // Rolling animation
+      $diceCube.classList.remove('show-1','show-2','show-3','show-4','show-5','show-6');
+      $diceCube.classList.add('rolling');
+
+      // Resolve after 1.4s
+      setTimeout(() => {
+        const result = riggedRoll(selectedNumber);
+        $diceCube.classList.remove('rolling');
+        showDiceFace(result);
+
+        const won = result === selectedNumber;
+
+        if (won) {
+          const payout = bet * 3;
+          balance += payout;
+          $resultText.textContent = '🎉 VOCÊ GANHOU!';
+          $resultText.classList.add('visible', 'win');
+          $resultSub.textContent = `+${fmt(payout)} Pontos!`;
+          $resultSub.classList.add('win');
+          spawnConfetti();
+        } else {
+          balance -= bet;
+          $resultText.textContent = 'Você perdeu, tente de novo';
+          $resultText.classList.add('visible', 'lose');
+          $resultSub.textContent = `−${fmt(bet)} Pontos`;
+          $resultSub.classList.add('lose');
+        }
+
+        updateBalanceDisplay();
+        addHistory(selectedNumber, result, bet, won);
+        plays++;
+
+        if (balance <= 0) {
+          balance = 0;
+          updateBalanceDisplay();
+          setTimeout(() => $bankrupt.classList.add('show'), 800);
+        }
+        if (parseInt($betInput.value) > balance) {
+          $betInput.value = Math.max(10, balance);
+        }
+
+        isRolling = false;
+        $rollBtn.disabled = false;
+      }, 1400);
+    });
+
+    /* ═══════════════════════════════════════════
+       HISTORY
+       ═══════════════════════════════════════════ */
+    const DICE_EMOJI = { 1:'⚀', 2:'⚁', 3:'⚂', 4:'⚃', 5:'⚄', 6:'⚅' };
+
+    function addHistory(chosen, result, bet, won) {
+      historyData.unshift({ chosen, result, bet, won });
+      if (historyData.length > 20) historyData.pop();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (historyData.length === 0) {
+        $historyList.innerHTML = '<p class="history-empty">Nenhuma aposta ainda — jogue o dado!</p>';
+        return;
+      }
+      $historyList.innerHTML = historyData.map(h => `
+        <div class="history-item">
+          <div class="hi-left">
+            <span class="hi-emoji">${DICE_EMOJI[h.result]}</span>
+            <span class="hi-detail">Escolheu <strong>${h.chosen}</strong> → Saiu <strong>${h.result}</strong> • Aposta ${fmt(h.bet)}</span>
+          </div>
+          <span class="hi-result ${h.won ? 'win' : 'lose'}">${h.won ? '+' + fmt(h.bet * 3) : '−' + fmt(h.bet)}</span>
+        </div>
+      `).join('');
+    }
+
+    /* ═══════════════════════════════════════════
+       CONFETTI
+       ═══════════════════════════════════════════ */
+    function spawnConfetti() {
+      const colors = ['#39ff14','#00e5ff','#ffd740','#b388ff','#ff80ab','#ff9100'];
+      for (let i = 0; i < 70; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti';
+        el.style.left = Math.random() * 100 + '%';
+        el.style.background = colors[Math.floor(Math.random() * colors.length)];
+        el.style.animationDuration = (1.5 + Math.random() * 2) + 's';
+        el.style.animationDelay = (Math.random() * 0.6) + 's';
+        el.style.width = (6 + Math.random() * 6) + 'px';
+        el.style.height = (12 + Math.random() * 14) + 'px';
+        $confetti.appendChild(el);
+      }
+      setTimeout(() => { $confetti.innerHTML = ''; }, 4000);
+    }
+
+    /* ═══════════════════════════════════════════
+       TOAST
+       ═══════════════════════════════════════════ */
+    let toastTimer;
+    function showToast(msg) {
+      clearTimeout(toastTimer);
+      $toast.textContent = msg;
+      $toast.classList.add('show');
+      toastTimer = setTimeout(() => $toast.classList.remove('show'), 2200);
+    }
+
+    /* ═══════════════════════════════════════════
+       SECRET RESET — 3 clicks in 2s
+       ═══════════════════════════════════════════ */
+    let clickTimestamps = [];
+
+    $header.addEventListener('click', () => {
+      const now = Date.now();
+      clickTimestamps.push(now);
+      clickTimestamps = clickTimestamps.filter(t => now - t <= 2000);
+
+      if (clickTimestamps.length >= 3) {
+        clickTimestamps = [];
+        plays = 0;
+        balance = 1000;
+        selectedNumber = null;
+        historyData = [];
+        isRolling = false;
+        $rollBtn.disabled = false;
+
+        updateBalanceDisplay();
+        $betInput.value = 50;
+        $numBtns.forEach(b => b.classList.remove('selected'));
+        showDiceFace(1);
+        $resultText.className = 'result-text';
+        $resultText.textContent = '';
+        $resultSub.className = 'result-sub';
+        $resultSub.textContent = '';
+        renderHistory();
+        $bankrupt.classList.remove('show');
+
+        console.log('%c[System Reset]', 'color: #b388ff; font-weight: bold;', 'Estado do jogo resetado silenciosamente.');
+        showToast('Sistema Resetado');
+      }
+    });
+  </script>
+
+</body>
+</html>
